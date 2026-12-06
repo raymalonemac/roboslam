@@ -1,6 +1,8 @@
 (function(){
 'use strict';
 const APP='roboslam';
+const PLUG=!!(window.__JUCE__&&window.__JUCE__.backend);   // running inside the plugin
+const lastLocal={};
 const $=id=>document.getElementById(id);
 const clamp01=v=>v<0?0:v>1?1:v;
 const NN=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
@@ -30,7 +32,7 @@ let P;
 try{P=Object.assign(JSON.parse(JSON.stringify(DEF)),JSON.parse(localStorage.getItem(APP)||'{}'));}catch(e){P=JSON.parse(JSON.stringify(DEF));}
 if(!Array.isArray(P.v)||P.v.length!==VI.length)P.v=DEF.v.slice();
 if(!Array.isArray(P.s)||P.s.length!==SI.length)P.s=DEF.s.slice();
-let saveT=0;function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(APP,JSON.stringify(P));}catch(e){}},250);}
+let saveT=0;function save(){if(PLUG)return;clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(APP,JSON.stringify(P));}catch(e){}},250);}
 const renders=[];function renderAll(){renders.forEach(f=>f());}
 
 /* ---------- value mapping ---------- */
@@ -53,9 +55,10 @@ let ctx=null,node=null,starting=null;
 let vSrc=null,vKind=null,micStream=null,cSrc=null,cBuf=null,cName='';
 let demoBuf=null,demoT0=0,demoIdx=-1,autoChords=false,demoNotes=[];
 function status(t,err){const s=$('status');s.textContent=t;s.className='msg'+(err?' err':'');}
-function post(m){if(node)node.port.postMessage(m);}
+function post(m){if(PLUG){try{window.__JUCE__.backend.emitEvent('rs',m);}catch(e){}return;}if(node)node.port.postMessage(m);}
 function pushAll(){P.v.forEach((v,i)=>post({t:'v',id:i,v}));P.s.forEach((v,i)=>post({t:'s',id:i,v}));post({t:'mode',v:P.carrier});}
 function ensureAudio(){
+  if(PLUG)return Promise.resolve(true);
   if(node){if(ctx.state!=='running')ctx.resume();return Promise.resolve(true);}
   if(starting)return starting;
   starting=(async()=>{
@@ -151,7 +154,8 @@ function startCarrier(){
   cSrc=ctx.createBufferSource();cSrc.buffer=cBuf;cSrc.loop=true;cSrc.connect(node,0,1);cSrc.start();
 }
 function setCarrier(m){
-  P.carrier=m;save();post({t:'mode',v:m});
+  P.carrier=m;save();post({t:'mode',v:m});lastLocal.car=performance.now();
+  if(PLUG){renderAll();show('CARRIER',['SYNTH','SIDECHAIN','SYNTH + SIDECHAIN'][m]);return;}
   if(m!==0&&!cBuf){status('Load a carrier file: drums, a pad or a full song all work.');}
   if(m===1)stopDemoChords();
   startCarrier();renderAll();show('CARRIER',['SYNTH','FILE','SYNTH + FILE'][m]);
@@ -166,6 +170,18 @@ function onWorklet(ev){
     if(String(d.notes)!==String(M.notes)){M.notes=d.notes;renderKeys();}M.fresh=true;}
   else if(d.chunk){recChunks.push([d.l,d.r]);recLen+=d.l.length;}
   else if(d.recDone)finishRec();
+}
+
+function onPluginState(d){
+  if(d.voice){M.voice=d.voice;M.output=d.output;M.bands=d.bands;M.uv=d.uv;M.vin=d.vin;M.gr=d.gr;M.peak=d.peak;
+    if(String(d.notes)!==String(M.notes)){M.notes=d.notes;renderKeys();}}
+  if(!d.v)return;
+  const now=performance.now();let ch=false;
+  d.v.forEach((x,i)=>{if(Math.abs(P.v[i]-x)>1e-5&&!(now-(lastLocal['v'+i]||0)<500)){P.v[i]=x;ch=true;}});
+  d.s.forEach((x,i)=>{if(Math.abs(P.s[i]-x)>1e-5&&!(now-(lastLocal['s'+i]||0)<500)){P.s[i]=x;ch=true;}});
+  if(d.car!==P.carrier&&!(now-(lastLocal.car||0)<500)){P.carrier=d.car;ch=true;}
+  if(d.preset!==P.preset){P.preset=d.preset;ch=true;}
+  if(ch){renderAll();if(!lcdHold)idleLcd();}
 }
 
 /* ---------- LCD ---------- */
@@ -183,7 +199,7 @@ function idleLcd(){lcdHold=false;const p=PRESETS[P.preset];
 
 /* ---------- controls ---------- */
 function setParam(kind,id,v,quiet){
-  const arr=kind==='v'?P.v:P.s;if(arr[id]===v)return;arr[id]=v;post({t:kind,id,v});save();
+  const arr=kind==='v'?P.v:P.s;if(arr[id]===v)return;arr[id]=v;lastLocal[kind+id]=performance.now();post({t:kind,id,v});save();
   if(kind==='s'&&id===S.mono)stopDemoChords();
   if(!quiet)renderAll();
 }
@@ -241,7 +257,7 @@ function buildFace(){
   renders.push(()=>fz.classList.toggle('on',P.v[V.freeze]>.5));
 
   k=sec(r2,'CARRIER','src');
-  ledList(k,['SYNTH','FILE','BOTH'],()=>P.carrier,i=>setCarrier(i),false,'Source');
+  ledList(k,PLUG?['SYNTH','SIDE','BOTH']:['SYNTH','FILE','BOTH'],()=>P.carrier,i=>setCarrier(i),false,'Source');
   const ld=document.createElement('div');ld.className='ld';k.appendChild(ld);
   litBtn(ld,'Load',null,()=>$('cInput').click(),'Load an audio file as the carrier: drums, a pad, a full song');
   k=sec(r2,'OSCILLATOR','osc');
@@ -264,7 +280,7 @@ function toggleFreeze(){setParam('v',V.freeze,P.v[V.freeze]>.5?0:1);show('FREEZE
 function applyPreset(i){
   const p=PV[i];if(!p)return;P.preset=i;
   P.v=p.v.slice();P.s=p.s.slice();save();
-  if(node){post({t:'alloff'});pushAll();demoIdx=-1;}
+  if(node||PLUG){post({t:'alloff'});pushAll();demoIdx=-1;post({t:'preset',i});}
   renderAll();show(String(i+1).padStart(2,'0')+' '+PRESETS[i].name,PRESETS[i].hint);
 }
 function buildTransport(){
@@ -276,8 +292,8 @@ function buildTransport(){
   $('vInput').onchange=e=>{loadVoiceFile(e.target.files[0]);e.target.value='';};
   $('cInput').onchange=e=>{loadCarrierFile(e.target.files[0]);e.target.value='';};
   renders.push(()=>{$('demo').classList.toggle('on',vKind==='demo');$('mic').classList.toggle('on',vKind==='mic');$('vfile').classList.toggle('on',vKind==='file');
-    $('stV').textContent='VOICE '+({demo:'DEMO',mic:'MIC',file:'FILE'}[vKind]||'—');$('stV').classList.toggle('on',!!vKind);
-    $('stC').textContent=['SYNTH','FILE','SYN+FILE'][P.carrier];$('stC').classList.add('on');
+    $('stV').textContent=PLUG?'VOICE IN':'VOICE '+({demo:'DEMO',mic:'MIC',file:'FILE'}[vKind]||'—');$('stV').classList.toggle('on',PLUG||!!vKind);
+    $('stC').textContent=(PLUG?['SYNTH','SIDECHAIN','SYN+SIDE']:['SYNTH','FILE','SYN+FILE'])[P.carrier];$('stC').classList.add('on');
     $('stF').classList.toggle('on',P.v[V.freeze]>.5);$('stR').classList.toggle('on',recOn);$('rec').classList.toggle('on',recOn);$('recL').textContent=recOn?'STOP':'REC';});
   $('lcd').addEventListener('click',e=>applyPreset((P.preset+(e.shiftKey?-1:1)+PRESETS.length)%PRESETS.length));
   $('lcd').title='Tap for the next preset (Shift = previous)';
@@ -407,7 +423,7 @@ function draw(now){
   const dt=Math.min(.05,(now-lastT)/1000);lastT=now;frame++;
   const frozen=P.v[V.freeze]>.5,n=Math.max(2,M.bands||Math.round(P.v[V.bands]));
   const key=n+'|'+P.v[V.low]+'|'+P.v[V.high]+'|'+W;if(key!==fqKey){fqKey=key;layoutFq();}
-  const live=!!(ctx&&ctx.state==='running'&&node);
+  const live=PLUG||!!(ctx&&ctx.state==='running'&&node);
   const g=geom();
   const up=1-Math.exp(-dt/.012),dn=1-Math.exp(-dt/.07);
   for(let k=0;k<n;k++){
@@ -492,7 +508,10 @@ function buildFs(){
 function buildKeysIfNeeded(){if(kbWide!==!narrow())buildKeys();}
 addEventListener('resize',()=>{fit();buildKeysIfNeeded();});
 /* ---------- go ---------- */
-buildFace();buildTransport();buildKeys();buildMidi();buildFs();renderAll();
+if(PLUG){document.body.classList.add('plug','fs');
+  window.__JUCE__.backend.addEventListener('state',onPluginState);}
+buildFace();buildTransport();buildKeys();if(!PLUG){buildMidi();buildFs();}renderAll();
+if(PLUG){status('Voice = the audio input · carrier = the synth (MIDI or these keys), the sidechain, or both');post({t:'ready'});requestAnimationFrame(fit);}
 setTimeout(idleLcd,2600);
 requestAnimationFrame(draw);
 setInterval(()=>{if(recOn){const s=Math.floor((performance.now()-recStart)/1000);$('l2').textContent='● '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0');lcdHold=true;clearTimeout(lcdT);lcdT=setTimeout(idleLcd,1500);}},250);

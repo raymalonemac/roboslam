@@ -1,0 +1,103 @@
+name: Plugin build
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'plugin/**', 'core/**', 'index.html', '.github/workflows/plugin.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S plugin -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+      - name: Build AU / VST3 / Standalone
+        run: |
+          set -o pipefail
+          if ! cmake --build build --config Release -- -quiet 2>&1 | tee build.log; then
+            grep -E "error:" build.log | head -20 > err.txt || true
+            echo "::error title=build::$(sed -e ':a' -e 'N' -e '$!ba' -e 's/%/%25/g' -e 's/\n/%0A/g' err.txt)"
+            exit 1
+          fi
+      - name: Installer (.pkg)
+        run: |
+          set -o pipefail
+          if ! sh -x plugin/installer/make_pkg.sh build/RoboSlam_artefacts/Release 1.0.${{ github.run_number }} RoboSlam-macOS.pkg 2>&1 | tee pkg.log; then
+            { tail -n 30 pkg.log; echo "--- artefacts:"; find build/RoboSlam_artefacts -maxdepth 3 | head -20; } > err.txt
+            echo "::error title=pkg::$(sed -e ':a' -e 'N' -e '$!ba' -e 's/%/%25/g' -e 's/\n/%0A/g' err.txt)"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: RoboSlam-macOS.pkg
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: WebView2 SDK (statically linked, nothing to install for users)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force nuget | Out-Null
+          Invoke-WebRequest https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.1901.177 -OutFile wv2.zip
+          Expand-Archive wv2.zip -DestinationPath nuget\Microsoft.Web.WebView2.1.0.1901.177
+      - name: Configure
+        shell: pwsh
+        run: cmake -S plugin -B build -A x64 "-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$PWD/nuget"
+      - name: Build VST3 / Standalone
+        run: cmake --build build --config Release
+      - name: Installer (Setup.exe)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
+          & $iscc "/DVersion=1.0.${{ github.run_number }}" "/DSrc=$PWD\build\RoboSlam_artefacts\Release" "/DOut=$PWD" plugin\installer\roboslam.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: RoboSlam-Windows-Setup.exe
+
+  ios-compile-check:
+    # Builds the AUv3 without signing, to prove it compiles. Installing on a
+    # device needs your Apple ID signing in Xcode (see README).
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure (iOS)
+        run: cmake -S plugin -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0
+      - name: Build AUv3 (unsigned)
+        run: >
+          cmake --build build-ios --config Release --
+          -sdk iphoneos -quiet
+          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+
+  release:
+    # Publishes the downloads that the landing page links to
+    # (releases/latest/download/...).
+    needs: [ macos, windows ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dl
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: RoboSlam 1.0.${{ github.run_number }}
+          make_latest: true
+          body: |
+            RoboSlam vocoder plugin builds.
+            - **macOS** (Apple Silicon + Intel): AU (music effect), VST3 and standalone app. The installer is not notarized: if macOS blocks it, open System Settings → Privacy & Security and click "Open Anyway".
+            - **Windows** x64: VST3 and standalone app. If SmartScreen warns, click "More info" → "Run anyway".
+            Voice = the track's audio input. Carrier = the built-in synth (send it MIDI), the sidechain input, or both.
+            The iPhone / iPad AUv3 is built from source in Xcode (see README).
+          files: |
+            dl/RoboSlam-macOS.pkg
+            dl/RoboSlam-Windows-Setup.exe
