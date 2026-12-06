@@ -80,7 +80,7 @@ void Vocoder::Init(float sample_rate) {
   car_coef_ = Coef(25.0f, sr_);
   lim_env_ = 1.0f; lim_att_ = Coef(0.5f, sr_); lim_rel_ = Coef(120.0f, sr_);
   param_coef_ = Coef(20.0f, sr_);
-  meter_coef_ = Coef(60.0f, sr_);
+  meter_coef_ = Coef(12.0f, sr_);   // fast: the display does its own easing
   voice_meter_ = 0.0f;
   for (float& g : gain_smooth_) g = 0.0f;
   dirty_ = true;
@@ -275,13 +275,13 @@ void Vocoder::Process(const float* voice, const float* carrier_l, const float* c
   }
 
   // ---- meters (smoothed for display) ----
-  float blk = 1.0f - std::exp(-static_cast<float>(n) / (0.001f * 70.0f * sr_));
+  float blk = 1.0f - std::exp(-static_cast<float>(n) / (0.001f * 25.0f * sr_));
   meters_.bands = nb;
   for (int k = 0; k < nb; ++k) {
     float tv = MeterScale(mv[k] * 4.0f), tc = MeterScale(mc[k] * 4.0f), to = MeterScale(mo[k] * 2.0f);
-    meters_.voice[k] += (tv > meters_.voice[k] ? 0.6f : blk) * (tv - meters_.voice[k]);
-    meters_.carrier[k] += (tc > meters_.carrier[k] ? 0.6f : blk) * (tc - meters_.carrier[k]);
-    meters_.output[k] += (to > meters_.output[k] ? 0.6f : blk) * (to - meters_.output[k]);
+    meters_.voice[k] += (tv > meters_.voice[k] ? 0.85f : blk) * (tv - meters_.voice[k]);
+    meters_.carrier[k] += (tc > meters_.carrier[k] ? 0.85f : blk) * (tc - meters_.carrier[k]);
+    meters_.output[k] += (to > meters_.output[k] ? 0.85f : blk) * (to - meters_.output[k]);
   }
   meters_.unvoiced = uv_;
   meters_.voice_in = MeterScale(voice_meter_ * 1.4142f);

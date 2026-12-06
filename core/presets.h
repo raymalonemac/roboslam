@@ -48,8 +48,6 @@ constexpr Preset kPresets[] = {
   { "Bass Bot", "Mono, an octave down, glide",
     { V(kBands, 16), V(kFormant, -4), V(kSpread, 0.2f), V(kOutput, 3),
       S(kWave, kSaw), S(kMono, 1), S(kOctave, -1), S(kSub, 0.6f), S(kGlide, 80), END } },
-  { "Wide Choir", "Widest supersaw and band spread",
-    { V(kBands, 24), V(kSpread, 1.0f), S(kDetune, 0.7f), S(kStereo, 1.0f), END } },
   { "Ghost", "Saw and noise, slow release",
     { V(kRelease, 70), V(kUnvoiced, 0.8f), S(kWave, kSaw), S(kNoiseMix, 0.35f), S(kAmpRelease, 1500), END } },
   { "Frozen Pad", "Hit Freeze on a vowel, then play chords",

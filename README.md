@@ -4,7 +4,7 @@ An open-source vocoder: a single-file web app and AU / VST3 plugins for Mac and 
 
 **Play it:** https://raymalonemac.github.io/roboslam/
 
-Work in progress. Done so far: the web app (`index.html`, built from `web/`), the vocoder engine, the built-in 8-voice carrier synth and 14 factory presets (`core/`), tests (`tests/`) and the demo voice (`tools/make_voice.py`).
+Work in progress. Done so far: the web app (`index.html`, built from `web/`; full screen on desktop and iPad), the vocoder engine, the built-in 8-voice carrier synth and 14 factory presets (`core/`), tests (`tests/`) and the demo voice (`tools/make_voice.py`).
 
 ```
 g++ -O2 -std=c++17 -Icore tests/harness.cc core/roboslam.cc -o harness

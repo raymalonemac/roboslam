@@ -1,86 +1,60 @@
-<div id="hud">
-  <div class="zf" id="zf" title="Panel zoom 50–200% (double-click = 100%)"><div class="zl"></div><div class="zm"></div><div class="zt"></div></div>
-  <span id="zv">100%</span>
-  <button id="fitBtn" class="rbtn" title="Fit panel to window"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
-  <button id="hideBtn" class="rbtn" title="Hide / show side panel"></button>
-</div>
-<div class="wrap">
-  <div class="rack">
-    <div id="face">
-      <div class="under" id="under"></div>
-      <div class="cheek l"><i class="scr" style="--a:12deg"></i><i class="scr" style="--a:-31deg"></i></div>
-      <div class="cheek r"><i class="scr" style="--a:47deg"></i><i class="scr" style="--a:-8deg"></i></div>
-      <div class="plate">
-        <div class="top">
-          <div class="brand">
-            <div class="logo" id="logo"><span>ROBO</span><span>SLAM</span></div>
-            <div class="tag">32-band vocoder<i></i>carrier synth</div>
-          </div>
-          <div class="lcd" id="lcd">
-            <div class="lcd-in">
-              <div class="l1" id="l1">ROBOSLAM</div>
-              <div class="l2" id="l2">Tap anywhere to wake it up</div>
-              <div class="lbar"><i id="lbar"></i></div>
-              <div class="lst">
-                <span id="stV">VOICE —</span><span id="stC">SYNTH</span><span id="stM">MIDI</span><span id="stR">● REC</span><span id="stF">FREEZE</span>
-              </div>
+<div class="stage" id="stage">
+  <div class="unit" id="unit">
+    <div class="face" id="face">
+      <div class="top">
+        <div class="brand">
+          <div class="logo" id="logo"><span>ROBO</span><span>SLAM</span></div>
+          <div class="tag">32-band vocoder<i></i>carrier synth</div>
+        </div>
+        <div class="lcd" id="lcd">
+          <div class="lcd-in">
+            <div class="l1" id="l1">ROBOSLAM</div>
+            <div class="l2" id="l2">Press DEMO, or MIC to talk through it</div>
+            <div class="lbar"><i id="lbar"></i></div>
+            <div class="lst">
+              <span id="stV">VOICE —</span><span id="stC">SYNTH</span><span id="stM">MIDI</span><span id="stS">ESS</span><span id="stR">● REC</span><span id="stF">FREEZE</span>
             </div>
           </div>
         </div>
-        <div class="win">
-          <canvas id="bandsCv"></canvas>
-          <div class="glass"></div>
+        <div class="tp">
+          <button id="demo" class="nb go" title="Loop the demo voice with chords"><i class="led"></i>DEMO</button>
+          <button id="mic" class="nb" title="Talk or sing into your microphone (headphones!)"><i class="led"></i>MIC</button>
+          <button id="vfile" class="nb" title="Use an audio file as the voice"><i class="led"></i>VOICE FILE</button>
+          <button id="fs" class="nb ic" title="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+          <button id="rec" class="nb rec" title="Record the output"><i class="led"></i><span id="recL">REC</span></button>
+          <button id="save" class="nb" disabled title="Download the last recording">SAVE WAV</button>
+          <select id="midiIn" class="nb" title="MIDI input"></select>
         </div>
-        <div class="fq" id="fq"></div>
-        <div class="row r1" id="row1"></div>
-        <div class="row r2" id="row2"></div>
       </div>
-    </div>
-  </div>
 
-  <div class="side">
-    <div class="info" id="info">ROBOSLAM<i>·</i>VOCODER</div>
-    <div class="actions">
-      <button id="demo" class="pill go" title="Loop the demo voice with chords">DEMO</button>
-      <button id="mic" class="pill cyan" title="Sing or talk into your microphone">MIC</button>
-      <button id="vfile" class="pill ind" title="Use an audio file as the voice">VOICE FILE</button>
-      <select id="midiIn" title="MIDI input"></select>
-    </div>
-    <div id="status">Press DEMO to hear it, or MIC to talk through it.</div>
-
-    <div class="card">
-      <div class="ttl">PRESETS</div>
-      <div class="chips" id="presets"></div>
-      <div class="hint" id="presetHint"></div>
-    </div>
-
-    <div class="card teal">
-      <div class="ttl">PLAY</div>
-      <div class="kbwrap"><div class="kb" id="kb"></div></div>
-      <div class="foot">
-        <span class="octs"><button id="octDn" class="mini">−</button> KEYS <b id="octV">C3</b> <button id="octUp" class="mini">+</button></span>
-        <span>A–L on your keyboard · Space = freeze</span>
+      <div class="win" id="win">
+        <canvas id="rta"></canvas>
+        <div class="glass"></div>
       </div>
-    </div>
+      <div class="fq" id="fq"></div>
 
-    <div class="card">
-      <div class="ttl">CARRIER</div>
-      <div class="seg" id="carSeg"></div>
-      <div class="rows" style="margin-top:14px">
-        <div class="grp"><button id="cfile" class="mini2">LOAD FILE</button><span class="note-now" id="cname">No file: drums, pads or a full mix all work</span></div>
+      <div class="row r1" id="row1"></div>
+      <div class="row r2" id="row2"></div>
+      <div class="row r3" id="row3">
+        <div class="sec pre" id="preSec"><div class="st">PRESETS</div><div class="chips" id="presets"></div></div>
       </div>
-      <div id="sideKnobs"></div>
-    </div>
 
-    <div class="card teal">
-      <div class="ttl">RECORD</div>
-      <div class="actions">
-        <button id="rec" class="pill pink">REC</button>
-        <span class="rtime" id="rtime">0:00</span>
-        <button id="save" class="pill mint" disabled>SAVE WAV</button>
+      <div class="row r5">
+        <div class="sec keys">
+          <div class="st">KEYS</div>
+          <div class="kbrow">
+            <div class="octs">
+              <button id="octUp" class="nb ic sm" title="Octave up (X)">+</button>
+              <b id="octV">C3</b>
+              <button id="octDn" class="nb ic sm" title="Octave down (Z)">−</button>
+            </div>
+            <div class="kb" id="kb"></div>
+          </div>
+        </div>
       </div>
+      <div class="msg" id="status">A–L play notes · Z / X octave · Space freezes · double-click a knob to reset it</div>
     </div>
-    <input type="file" id="vInput" accept="audio/*" hidden>
-    <input type="file" id="cInput" accept="audio/*" hidden>
   </div>
 </div>
+<input type="file" id="vInput" accept="audio/*" hidden>
+<input type="file" id="cInput" accept="audio/*" hidden>
