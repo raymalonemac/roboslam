@@ -1,5 +1,6 @@
 // RoboSlam vocoder engine. Copyright (c) 2026 Ray Malone. MIT licence.
 #include "roboslam.h"
+#include "params.h"
 
 #include <cmath>
 #include <cstring>
@@ -31,12 +32,7 @@ inline float BandPassMag(float f, float fc, float q) {
   float x = f / fc - fc / f;
   return 1.0f / std::sqrt(1.0f + q * q * x * x);
 }
-const float kDefaults[kParamCount] = {
-  20.0f, 110.0f, 8000.0f, 1.2f,   // bands, low, high, width (tuned on the clarity score)
-  2.5f, 30.0f, 0.0f, 0.5f,        // attack, release, formant, emphasis
-  -60.0f, 1.0f, 0.35f, 0.6f,      // gate, agc, sibilance, unvoiced
-  0.7f, 0.0f, 0.5f, 0.0f, 0.0f    // flatten, freeze, spread, dry, output
-};
+static_assert(sizeof(kVocoderInfo) / sizeof(kVocoderInfo[0]) == kParamCount, "param table");
 }  // namespace
 
 void Biquad::SetBandPass(float fc, float q, float sr) {
@@ -57,7 +53,7 @@ void Biquad::SetLowPass(float fc, float q, float sr) {
 
 void Vocoder::Init(float sample_rate) {
   sr_ = sample_rate;
-  std::memcpy(p_, kDefaults, sizeof(p_));
+  for (int i = 0; i < kParamCount; ++i) p_[i] = kVocoderInfo[i].def;
   std::memset(mod_env_, 0, sizeof(mod_env_));
   std::memset(mod_env2_, 0, sizeof(mod_env2_));
   for (int k = 0; k < kMaxBands; ++k) car_env_[k] = 0.05f;
@@ -94,9 +90,8 @@ void Vocoder::Init(float sample_rate) {
 
 void Vocoder::Set(int param, float value) {
   if (param < 0 || param >= kParamCount) return;
-  static const float lo[kParamCount] = { 8, 60, 2000, 0.5f, 0.5f, 5, -12, 0, -90, 0, 0, 0, 0, 0, 0, 0, -24 };
-  static const float hi[kParamCount] = { 32, 400, 12000, 2, 100, 1000, 12, 1, -20, 1, 1, 1, 1, 1, 1, 1, 12 };
-  value = Clamp(value, lo[param], hi[param]);
+  if (!(value == value)) return;  // NaN
+  value = Clamp(value, kVocoderInfo[param].lo, kVocoderInfo[param].hi);
   if (param == kBands) value = std::floor(value + 0.5f);
   if (p_[param] == value) return;
   p_[param] = value;
